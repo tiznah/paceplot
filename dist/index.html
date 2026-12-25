@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Paceplot — Route Planner</title>
+  <meta name="description" content="Plan a run, ride or walk, set your pace and export a GPX route or a completed TCX activity for Strava.">
+  <link rel="icon" href="mark.svg">
+  <link rel="preload" href="lib/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="lib/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="mark.svg" width="37" alt="">Paceplot</div>
+  <nav>
+    <button class="active" id="plannerTab" aria-label="Route planner"><i data-i="route"></i><span>Route planner</span></button>
+    <button id="majorsBtn" title="World Marathon Majors" aria-label="Marathons"><i data-i="medal"></i><span>Marathons</span></button>
+    <button id="library" aria-label="My routes"><i data-i="bookmark"></i><span>My routes</span></button>
+  </nav>
+  <div class="header-actions">
+    <button class="btn light" id="importBtn" aria-label="Import GPX"><i data-i="upload"></i><span>Import GPX</span></button>
+    <input type="file" accept=".gpx,application/gpx+xml" id="importFile" hidden>
+    <button class="btn dark" id="newRoute" aria-label="New route"><i data-i="plus"></i><span>New route</span></button>
+  </div>
+</header>
+<main>
+  <aside id="sidebar">
+    <div id="drawerBar"><button id="expand" aria-label="Expand route details" aria-expanded="false"></button></div>
+    <div class="summary">
+      <div class="route-head">
+        <div class="name-block">
+          <button id="rename" title="Rename route"><h1 id="routeName">Hyde Park Loop</h1><i data-i="pencil"></i></button>
+          <div class="location" id="defaultPlace"><i data-i="map-pin"></i><span id="place">London, United Kingdom</span></div>
+          <button id="raceInfo" hidden><i data-i="medal"></i><span id="edition"></span><span class="split-link">Race splits</span><i data-i="chevron-right"></i></button>
+        </div>
+        <button class="square border" id="save" title="Save to My routes" aria-label="Save to My routes"><i data-i="bookmark"></i></button>
+      </div>
+      <div id="sports" class="seg" role="group" aria-label="Sport">
+        <button class="selected" data-sport="run"><i data-i="person-running"></i>Run</button>
+        <button data-sport="ride"><i data-i="bike"></i>Ride</button>
+        <button data-sport="walk"><i data-i="person-walking"></i>Walk</button>
+      </div>
+      <div id="stats">
+        <button id="unitBtn" title="Switch distance units"><span>Distance</span><strong id="distance"></strong></button>
+        <button id="paceBtn" title="Set your pace"><span id="paceLabel">Pace</span><strong id="paceOutput"></strong></button>
+        <button id="durationBtn" title="Set your pace"><span>Est. time</span><strong id="duration"></strong></button>
+      </div>
+      <div id="profile" aria-label="Elevation profile">
+        <button id="gainBtn" title="Inspect elevation profile"><i data-i="mountain"></i>Elevation gain <strong id="gain"></strong></button>
+        <svg id="chart" viewBox="0 0 330 78" preserveAspectRatio="none" role="img" aria-label="Elevation over distance"></svg>
+        <div id="chartLabels"></div><div id="chartCursor" hidden><span></span></div>
+        <div id="chartMsg" hidden></div>
+      </div>
+    </div>
+    <div class="stops">
+      <div class="section-title">
+        <h2>Waypoints</h2><span id="stopCount">5</span>
+        <div class="small-actions">
+          <button id="reverse" class="square" title="Reverse route" aria-label="Reverse route"><i data-i="arrow-up-down"></i></button>
+          <button id="clear" class="square" title="Clear route" aria-label="Clear route"><i data-i="trash-2"></i></button>
+        </div>
+      </div>
+      <div id="stopList"></div>
+      <button id="closeLoop" hidden><i data-i="repeat"></i>Return to start</button>
+    </div>
+    <div class="exports">
+      <button class="btn light" id="export"><i data-i="download"></i>Export GPX</button>
+      <button class="btn primary" id="strava"><svg class="strava-logo" aria-hidden="true" viewBox="0 0 24 24"><path fill="#fc4c02" d="M10 0 2.9 14H7l3-6 3 6h4.1Z"/><path fill="#ff8c5a" d="m17 24-5-10h3l2 4.1 2.1-4.1h3Z"/></svg>Upload to Strava</button>
+    </div>
+  </aside>
+  <section class="workspace" aria-label="Map editor">
+    <div id="map" aria-label="Interactive route map"></div>
+    <div class="top-tools">
+      <div class="search-area">
+        <form class="search-box floating" id="searchForm">
+          <i data-i="search"></i>
+          <input type="search" autocomplete="off" placeholder="Search for a location" id="search" aria-label="Search for a location">
+          <kbd>/</kbd>
+        </form>
+        <div class="floating popover" id="results" hidden></div>
+      </div>
+      <div class="toggles">
+        <button class="floating" id="snap" role="switch" aria-checked="true" title="Follow roads and paths between waypoints"><span>Snap to roads</span><b class="switch"></b></button>
+        <button class="floating square" id="layers" aria-label="Map settings" title="Map settings"><i data-i="layers"></i></button>
+        <div class="floating popover" id="layerChoices" hidden>
+          <h3>Map style</h3>
+          <div class="seg" id="mapModes"><button data-mode="day" class="selected">Day</button><button data-mode="quiet">Light</button><button data-mode="night">Dark</button></div>
+          <label><input type="checkbox" id="mi">Use miles and feet</label>
+          <label><input type="checkbox" id="arrows" checked>Direction markers</label>
+          <button id="about"><i data-i="circle-help"></i>Help &amp; map credits</button>
+        </div>
+      </div>
+    </div>
+    <button class="floating" id="tileNotice" hidden>Map unavailable · Retry</button>
+    <div class="floating" id="tools" role="toolbar" aria-label="Route tools">
+      <button class="selected" id="draw" aria-pressed="true" title="Click the map to add waypoints"><i data-i="pencil"></i><span>Draw</span></button>
+      <button id="generate" aria-label="Generate loop"><i data-i="wand-sparkles"></i><span>Generate loop</span></button>
+      <div class="vline"></div>
+      <button id="undo" class="square" title="Undo (Ctrl or ⌘ Z)" aria-label="Undo" disabled><i data-i="undo-2"></i></button>
+      <button id="redo" class="square" title="Redo (Ctrl or ⌘ Shift Z)" aria-label="Redo" disabled><i data-i="redo-2"></i></button>
+    </div>
+    <div class="map-actions">
+      <button class="floating square" id="locate" aria-label="Find my location" title="Find my location"><i data-i="locate-fixed"></i></button>
+      <button class="floating square" id="fit" aria-label="Fit route" title="Fit route"><i data-i="scan"></i></button>
+      <div class="floating zoom">
+        <button class="square" id="plus" aria-label="Zoom in"><i data-i="plus"></i></button>
+        <button class="square" id="minus" aria-label="Zoom out"><i data-i="minus"></i></button>
+      </div>
+    </div>
+    <div class="credits"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Fix the map</a></div>
+    <div id="placePin" hidden></div>
+    <div id="busy" hidden role="status"><span class="spin"></span><span id="busyMsg"></span><button aria-label="Cancel" id="cancelWork"><i data-i="x"></i></button></div>
+  </section>
+</main>
+<dialog id="dialog">
+  <div class="modal-head"><h2 id="modalTitle"></h2><button class="square" id="close" aria-label="Close"><i data-i="x"></i></button></div>
+  <div id="modalBody"></div>
+</dialog>
+<div id="toast" hidden role="status"></div>
+<script src="lib/icons.js"></script>
+<script src="lib/leaflet.js"></script>
+<script src="lib/vector.js"></script>
+<script src="area/starter.js"></script>
+<script src="cartography.js"></script>
+<script src="gpx.js"></script>
+<script src="routing.js"></script>
+<script src="activity.js"></script>
+<script src="tcx.js"></script>
+<script src="area/majors.js"></script>
+<script src="marathons.js"></script>
+<script src="app.js"></script>
+</body></html>
